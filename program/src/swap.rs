@@ -204,21 +204,27 @@ fn get_next_initialized_tick(
     curr_tick_index: i64,
     a_to_b: bool,
 ) -> Result<(i64, Tick), ClmmError> {
-    if a_to_b {
-        for i in (LOWEST_TICK_INDEX..=(curr_tick_index - 1)).rev() {
-            let tick = pool.get_tick(i);
-            if tick.initialized == 1 {
-                return Ok((i, tick));
-            }
-        }
-    } else {
-        for i in (curr_tick_index + 1)..=HIGHEST_TICK_INDEX {
-            let tick = pool.get_tick(i);
-            if tick.initialized == 1 {
-                return Ok((i, tick));
-            }
-        }
+    let mut curr_offset = pool.index_to_offset(curr_tick_index);
+
+    // For a_to_b searches, the search moves to the left. The next possible init-tick can be the 1st tick in the current offset
+    // For b_to_a searches, the search moves to the right. The next possible init-tick cannot be within the current offset
+    if !a_to_b {
+        curr_offset += 1;
     }
+
+    while (0..MAX_TICKS).contains(&curr_offset) {
+        let curr_tick = pool.ticks[curr_offset as usize];
+        if curr_tick.initialized == 1 {
+            return Ok((curr_tick_index, curr_tick));
+        }
+
+        curr_offset = if a_to_b {
+            curr_offset - 1
+        } else {
+            curr_offset + 1
+        };
+    }
+
     Err(ClmmError::NoNextInitializedTick)
 }
 

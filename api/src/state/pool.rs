@@ -87,7 +87,7 @@ impl Pool {
         true
     }
 
-    fn index_to_offset(&self, index: i64) -> usize {
+    pub fn index_to_offset(&self, index: i64) -> usize {
         (index - LOWEST_TICK_INDEX) as usize
     }
 }
