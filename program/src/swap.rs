@@ -45,12 +45,13 @@ pub fn process_swap(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult 
     };
     let mut protocol_fee_sum = 0;
 
-    while amount_remaining != 0 {
+    'outer: while amount_remaining != 0 {
         let (next_init_tick_index, next_init_tick) =
             get_next_initialized_tick(&pool, curr_tick_index, a_to_b)?;
         let next_init_tick_price = sqrt_price_from_tick_index(next_init_tick_index)?;
 
         loop {
+            let amount_before = amount_remaining;
             let compute_swap_result = compute_swap(
                 amount_remaining,
                 pool.fee_rate,
@@ -63,6 +64,11 @@ pub fn process_swap(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult 
             amount_remaining -= compute_swap_result.amount_in;
             amount_remaining -= compute_swap_result.fee_amount;
             amount_remaining -= compute_swap_result.protocol_fee_amount;
+
+            // Safety check: if amount_remaining didn't decrease, break both loops to prevent infinite loop
+            if amount_remaining == amount_before {
+                break 'outer;
+            }
             amount_calculated += compute_swap_result.amount_out;
             protocol_fee_sum += compute_swap_result.protocol_fee_amount;
 
@@ -100,6 +106,7 @@ pub fn process_swap(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult 
 
             curr_price = compute_swap_result.next_price;
 
+            // do outer loop
             if amount_remaining == 0 || compute_swap_result.is_max_swap {
                 break;
             }
@@ -213,9 +220,10 @@ fn get_next_initialized_tick(
     }
 
     while (0..MAX_TICKS).contains(&curr_offset) {
-        let curr_tick = pool.ticks[curr_offset as usize];
-        if curr_tick.initialized == 1 {
-            return Ok((curr_tick_index, curr_tick));
+        let tick = pool.ticks[curr_offset as usize];
+        if tick.initialized == 1 {
+            let next_tick_index = LOWEST_TICK_INDEX + curr_offset as i64;
+            return Ok((next_tick_index, tick));
         }
 
         curr_offset = if a_to_b {
@@ -262,7 +270,7 @@ fn compute_swap(
         get_amount_fixed_delta(price_current, next_price, liquidity, a_to_b)?
     };
     let amount_unfixed_delta =
-        get_amount_unfixed_delta(liquidity, price_current, next_price, a_to_b)?;
+        get_amount_unfixed_delta(price_current, next_price, liquidity, a_to_b)?;
 
     let fee_amount = amount_fixed_delta * fee_rate / 10000;
     let protocol_fee_amount = amount_fixed_delta * protocol_fee_rate / 10000;

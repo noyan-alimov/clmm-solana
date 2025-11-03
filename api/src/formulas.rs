@@ -8,7 +8,7 @@ fn q64_to_f64(value: u64) -> f64 {
 }
 
 fn f64_to_q64(value: f64, round_up: bool) -> Result<u64, ClmmError> {
-    if value < 0.0 || value > u64::MAX as f64 {
+    if value > f64::MAX {
         return Err(ClmmError::MaxNumExceeds);
     }
 

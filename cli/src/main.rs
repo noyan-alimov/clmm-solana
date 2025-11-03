@@ -156,6 +156,18 @@ enum Commands {
         #[arg(long)]
         token_mint_b: String,
     },
+    /// Calculate liquidity from delta B for your position
+    GetLiquidityFromDeltaB {
+        /// Delta B  amount
+        #[arg(long)]
+        delta_b: u64,
+        /// Token mint A address
+        #[arg(long)]
+        token_mint_a: String,
+        /// Token mint B address
+        #[arg(long)]
+        token_mint_b: String,
+    },
 }
 
 fn parse_pubkey(s: &str) -> Result<Pubkey> {
@@ -445,6 +457,38 @@ fn main() -> Result<()> {
             let liquidity =
                 get_liquidity_from_delta_a(*delta_a, pool_data.sqrt_price, sqrt_price_upper)
                     .context("Failed to calculate liquidity from delta A")?;
+            println!("Liquidity: {}", liquidity);
+        }
+        Commands::GetLiquidityFromDeltaB {
+            delta_b,
+            token_mint_a,
+            token_mint_b,
+        } => {
+            let keypair = cli
+                .keypair
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("--keypair is required for transactions"))?;
+            let keypair = load_keypair(keypair)?;
+
+            let client = RpcClient::new_with_commitment(
+                cli.rpc_url.to_string(),
+                CommitmentConfig::confirmed(),
+            );
+            let token_mint_a = parse_pubkey(token_mint_a)?;
+            let token_mint_b = parse_pubkey(token_mint_b)?;
+
+            let pool = pool_pda(token_mint_a, token_mint_b).0;
+            let pool_data = client.get_account_data(&pool)?;
+            let pool_data = Pool::try_from_bytes(&pool_data)?;
+
+            let position = position_pda(pool, keypair.pubkey()).0;
+            let position_data = client.get_account_data(&position)?;
+            let position_data = Position::try_from_bytes(&position_data)?;
+            let sqrt_price_lower = sqrt_price_from_tick_index(position_data.tick_lower_index)?;
+
+            let liquidity =
+                get_liquidity_from_delta_b(*delta_b, sqrt_price_lower, pool_data.sqrt_price)
+                    .context("Failed to calculate liquidity from delta B")?;
             println!("Liquidity: {}", liquidity);
         }
     }
