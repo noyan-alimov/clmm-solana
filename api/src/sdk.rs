@@ -11,15 +11,16 @@ pub fn init_pool(
     token_mint_a: Pubkey,
     token_mint_b: Pubkey,
 ) -> Instruction {
+    let pool = pool_pda(token_mint_a, token_mint_b).0;
     Instruction {
         program_id: crate::ID,
         accounts: vec![
             AccountMeta::new(signer, true),
-            AccountMeta::new(pool_pda(token_mint_a, token_mint_b).0, false),
+            AccountMeta::new(pool, false),
             AccountMeta::new_readonly(token_mint_a, false),
             AccountMeta::new_readonly(token_mint_b, false),
-            AccountMeta::new(vault_pda(token_mint_a, token_mint_a).0, false),
-            AccountMeta::new(vault_pda(token_mint_b, token_mint_b).0, false),
+            AccountMeta::new(vault_pda(pool, token_mint_a).0, false),
+            AccountMeta::new(vault_pda(pool, token_mint_b).0, false),
             AccountMeta::new_readonly(spl_token::ID, false),
             AccountMeta::new_readonly(system_program::ID, false),
         ],

@@ -152,7 +152,13 @@ pub fn process_init_pool(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRe
     pool.fee_growth_global_b = 0;
     pool.protocol_fee_owed_a = 0;
     pool.protocol_fee_owed_b = 0;
-    pool.ticks = ArrayMap::new();
+    pool.ticks = [Tick {
+        initialized: 0,
+        liquidity_net: 0,
+        liquidity_gross: 0,
+        fee_growth_outside_a: 0,
+        fee_growth_outside_b: 0,
+    }; MAX_TICKS];
 
     Ok(())
 }

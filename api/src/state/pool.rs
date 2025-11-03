@@ -1,13 +1,14 @@
+use std::fmt;
 use steel::*;
 
 use super::ClmmAccount;
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Pool {
     pub tick_spacing: u64,
-    pub fee_rate: u64,
-    pub protocol_fee_rate: u64,
+    pub fee_rate: u64,          // 10000 = 100%
+    pub protocol_fee_rate: u64, // 10000 = 100%
     pub liquidity: u64,
     pub sqrt_price: u64, // Q64.64
     pub tick_current_index: i64,
@@ -19,7 +20,43 @@ pub struct Pool {
     pub fee_growth_global_b: u64, // Q64.64
     pub protocol_fee_owed_a: u64,
     pub protocol_fee_owed_b: u64,
-    pub ticks: ArrayMap,
+    pub ticks: [Tick; MAX_TICKS],
+}
+
+unsafe impl Pod for Pool {}
+unsafe impl Zeroable for Pool {}
+
+impl fmt::Debug for Pool {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "Pool {{")?;
+        writeln!(f, "    tick_spacing: {},", self.tick_spacing)?;
+        writeln!(f, "    fee_rate: {},", self.fee_rate)?;
+        writeln!(f, "    protocol_fee_rate: {},", self.protocol_fee_rate)?;
+        writeln!(f, "    liquidity: {},", self.liquidity)?;
+        writeln!(f, "    sqrt_price: {},", self.sqrt_price)?;
+        writeln!(f, "    tick_current_index: {},", self.tick_current_index)?;
+        writeln!(f, "    token_mint_a: {},", self.token_mint_a)?;
+        writeln!(f, "    token_mint_b: {},", self.token_mint_b)?;
+        writeln!(f, "    token_vault_a: {},", self.token_vault_a)?;
+        writeln!(f, "    token_vault_b: {},", self.token_vault_b)?;
+        writeln!(f, "    fee_growth_global_a: {},", self.fee_growth_global_a)?;
+        writeln!(f, "    fee_growth_global_b: {},", self.fee_growth_global_b)?;
+        writeln!(f, "    protocol_fee_owed_a: {},", self.protocol_fee_owed_a)?;
+        writeln!(f, "    protocol_fee_owed_b: {},", self.protocol_fee_owed_b)?;
+        writeln!(f, "    ticks: [")?;
+        
+        for (i, tick) in self.ticks.iter().enumerate() {
+            if tick.initialized != 0 {
+                let tick_index = LOWEST_TICK_INDEX + i as i64;
+                writeln!(f, "        Tick {}: {{ initialized: {}, liquidity_net: {}, liquidity_gross: {}, fee_growth_outside_a: {}, fee_growth_outside_b: {} }}", 
+                    tick_index, tick.initialized, tick.liquidity_net, tick.liquidity_gross,
+                    tick.fee_growth_outside_a, tick.fee_growth_outside_b)?;
+            }
+        }
+        
+        writeln!(f, "    ]")?;
+        write!(f, "}}")
+    }
 }
 
 impl Pool {
@@ -38,13 +75,28 @@ impl Pool {
     fn check_tick_index_adheres_to_tick_spacing(&self, tick_index: i64) -> bool {
         tick_index % self.tick_spacing as i64 == 0
     }
+
+    pub fn get_tick(&self, index: i64) -> Tick {
+        let offset = self.index_to_offset(index);
+        self.ticks[offset]
+    }
+
+    pub fn set_tick(&mut self, index: i64, tick: Tick) -> bool {
+        let offset = self.index_to_offset(index);
+        self.ticks[offset] = tick;
+        true
+    }
+
+    fn index_to_offset(&self, index: i64) -> usize {
+        (index - LOWEST_TICK_INDEX) as usize
+    }
 }
 
 account!(ClmmAccount, Pool);
 
-pub const LOWEST_TICK_INDEX: i64 = -49999;
-pub const HIGHEST_TICK_INDEX: i64 = 50000;
-const MAX_TICKS: usize = 100_000;
+pub const LOWEST_TICK_INDEX: i64 = -17512;
+pub const HIGHEST_TICK_INDEX: i64 = -17313;
+pub const MAX_TICKS: usize = 200;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
@@ -54,127 +106,4 @@ pub struct Tick {
     pub liquidity_gross: u64,
     pub fee_growth_outside_a: u64, // Q64.64
     pub fee_growth_outside_b: u64, // Q64.64
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
-pub struct MapEntry {
-    pub key: i64,
-    pub value: Tick,
-}
-
-impl MapEntry {
-    pub const fn new(key: i64, value: Tick) -> Self {
-        Self { key, value }
-    }
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ArrayMap {
-    data: [MapEntry; MAX_TICKS],
-    len: u64,
-}
-
-unsafe impl Pod for ArrayMap {}
-unsafe impl Zeroable for ArrayMap {}
-
-impl ArrayMap {
-    pub const fn new() -> Self {
-        Self {
-            data: [MapEntry {
-                key: 0,
-                value: Tick {
-                    initialized: 0,
-                    liquidity_net: 0,
-                    liquidity_gross: 0,
-                    fee_growth_outside_a: 0,
-                    fee_growth_outside_b: 0,
-                },
-            }; MAX_TICKS],
-            len: 0,
-        }
-    }
-
-    pub fn len(&self) -> usize {
-        self.len as usize
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.len == 0
-    }
-
-    pub fn is_full(&self) -> bool {
-        self.len as usize == MAX_TICKS
-    }
-
-    pub fn contains_key(&self, key: &i64) -> bool {
-        self.binary_search_key(&key).is_ok()
-    }
-
-    pub fn get(&self, key: &i64) -> Option<Tick> {
-        self.binary_search_key(key)
-            .ok()
-            .map(|pos| self.data[pos].value)
-    }
-
-    pub fn insert(&mut self, key: i64, tick: Tick) -> bool {
-        if self.is_full() {
-            return false;
-        }
-
-        match self.binary_search_key(&key) {
-            Ok(pos) => {
-                self.data[pos].value = tick;
-                true
-            }
-            Err(pos) => {
-                for i in (pos..self.len()).rev() {
-                    self.data[i + 1] = self.data[i];
-                }
-                self.data[pos] = MapEntry::new(key, tick);
-                self.len += 1;
-                true
-            }
-        }
-    }
-
-    pub fn remove(&mut self, key: &i64) -> bool {
-        match self.binary_search_key(key) {
-            Ok(pos) => {
-                for i in pos..(self.len() - 1) {
-                    self.data[i] = self.data[i + 1];
-                }
-                self.data[self.len() - 1] = MapEntry {
-                    key: 0,
-                    value: Tick {
-                        initialized: 0,
-                        liquidity_net: 0,
-                        liquidity_gross: 0,
-                        fee_growth_outside_a: 0,
-                        fee_growth_outside_b: 0,
-                    },
-                };
-                self.len -= 1;
-                true
-            }
-            Err(_) => false,
-        }
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = &MapEntry> {
-        self.data[..self.len()].iter()
-    }
-
-    pub fn keys(&self) -> impl Iterator<Item = &i64> {
-        self.iter().map(|entry| &entry.key)
-    }
-
-    pub fn values(&self) -> impl Iterator<Item = &Tick> + '_ {
-        self.iter().map(|entry| &entry.value)
-    }
-
-    fn binary_search_key(&self, key: &i64) -> Result<usize, usize> {
-        self.data[..self.len()].binary_search_by(|entry| entry.key.cmp(key))
-    }
 }

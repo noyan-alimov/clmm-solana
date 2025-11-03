@@ -123,8 +123,8 @@ pub fn process_increase_liquidity(accounts: &[AccountInfo<'_>], data: &[u8]) -> 
         pool.liquidity += liquidity;
     }
 
-    let lower_tick = pool.ticks.get(&position.tick_lower_index).unwrap(); // this has been checked in init_position instruction
-    let upper_tick = pool.ticks.get(&position.tick_upper_index).unwrap(); // this has been checked in init_position instruction
+    let lower_tick = pool.get_tick(position.tick_lower_index);
+    let upper_tick = pool.get_tick(position.tick_upper_index);
 
     let next_lower_tick = get_next_tick_after_modifying_liquidity(
         &lower_tick,
@@ -144,10 +144,8 @@ pub fn process_increase_liquidity(accounts: &[AccountInfo<'_>], data: &[u8]) -> 
         liquidity as i64,
         true,
     );
-    pool.ticks
-        .insert(position.tick_lower_index, next_lower_tick);
-    pool.ticks
-        .insert(position.tick_upper_index, next_upper_tick);
+    pool.set_tick(position.tick_lower_index, next_lower_tick);
+    pool.set_tick(position.tick_upper_index, next_upper_tick);
 
     // Update position
     let prev_liquidity = position.liquidity;

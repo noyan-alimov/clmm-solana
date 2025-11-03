@@ -47,7 +47,7 @@ pub fn process_swap(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult 
 
     while amount_remaining != 0 {
         let (next_init_tick_index, next_init_tick) =
-            get_next_initialized_tick(&pool.ticks, curr_tick_index, a_to_b, pool.tick_spacing)?;
+            get_next_initialized_tick(&pool, curr_tick_index, a_to_b)?;
         let next_init_tick_price = sqrt_price_from_tick_index(next_init_tick_index)?;
 
         loop {
@@ -78,7 +78,7 @@ pub fn process_swap(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult 
                 } else {
                     (pool.fee_growth_global_a, curr_fee_growth_global_input)
                 };
-                pool.ticks.insert(
+                pool.set_tick(
                     next_init_tick_index,
                     Tick {
                         initialized: next_init_tick.initialized,
@@ -200,21 +200,20 @@ fn get_next_liquidity(liquidity_net: i64, curr_liquidity: u64, a_to_b: bool) -> 
 }
 
 fn get_next_initialized_tick(
-    ticks: &ArrayMap,
+    pool: &Pool,
     curr_tick_index: i64,
     a_to_b: bool,
-    tick_spacing: u64,
 ) -> Result<(i64, Tick), ClmmError> {
     if a_to_b {
-        for i in (curr_tick_index - tick_spacing as i64)..=LOWEST_TICK_INDEX {
-            let tick = ticks.get(&i).unwrap();
+        for i in (LOWEST_TICK_INDEX..=(curr_tick_index - 1)).rev() {
+            let tick = pool.get_tick(i);
             if tick.initialized == 1 {
                 return Ok((i, tick));
             }
         }
     } else {
-        for i in (curr_tick_index + tick_spacing as i64)..=HIGHEST_TICK_INDEX {
-            let tick = ticks.get(&i).unwrap();
+        for i in (curr_tick_index + 1)..=HIGHEST_TICK_INDEX {
+            let tick = pool.get_tick(i);
             if tick.initialized == 1 {
                 return Ok((i, tick));
             }
@@ -259,8 +258,8 @@ fn compute_swap(
     let amount_unfixed_delta =
         get_amount_unfixed_delta(liquidity, price_current, next_price, a_to_b)?;
 
-    let fee_amount = amount_fixed_delta * fee_rate;
-    let protocol_fee_amount = amount_fixed_delta * protocol_fee_rate;
+    let fee_amount = amount_fixed_delta * fee_rate / 10000;
+    let protocol_fee_amount = amount_fixed_delta * protocol_fee_rate / 10000;
     let amount_in = amount_fixed_delta - fee_amount - protocol_fee_amount;
 
     Ok(ComputeSwapResult {

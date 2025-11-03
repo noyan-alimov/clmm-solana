@@ -16,5 +16,4 @@ pub mod prelude {
 
 use steel::*;
 
-// TODO Set program id
-declare_id!("z7msBPQHDJjTvdQRoEcKyENgXDhSRYeHieN1ZMTqo35"); 
+declare_id!("BM3VjZGvoEvyXuL2TAFgFJj179557UdE32XB5TbaY8yf"); 
