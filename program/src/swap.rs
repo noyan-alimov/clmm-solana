@@ -10,7 +10,7 @@ pub fn process_swap(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult 
     let args = Swap::try_from_bytes(data)?;
     let input_amount = u64::from_le_bytes(args.input_amount);
     let min_output_amount = u64::from_le_bytes(args.min_output_amount);
-    let a_to_b = u64::from_le_bytes(args.a_to_b);
+    let a_to_b = u8::from_le_bytes(args.a_to_b);
     let a_to_b = a_to_b == 1;
 
     let [signer_info, pool_info, signer_vault_a_info, signer_vault_b_info, pool_vault_a_info, pool_vault_b_info, token_program_info, system_program_info] =

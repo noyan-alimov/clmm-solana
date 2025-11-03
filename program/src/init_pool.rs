@@ -17,7 +17,7 @@ pub fn process_init_pool(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRe
     let protocol_fee_rate = u64::from_le_bytes(args.protocol_fee_rate);
     let initial_sqrt_price = u64::from_le_bytes(args.initial_sqrt_price);
 
-    let [signer_info, pool_info, token_mint_a_info, token_mint_b_info, token_vault_a_info, token_vault_b_info, token_program_info, system_program_info] =
+    let [signer_info, pool_info, token_mint_a_info, token_mint_b_info, pool_vault_a_info, pool_vault_b_info, token_program_info, system_program_info] =
         accounts
     else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -48,12 +48,12 @@ pub fn process_init_pool(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRe
         .map_err(|_| ProgramError::from(ClmmError::InvalidAccount))?;
 
     let token_vault_a = vault_pda(*pool_info.key, *token_mint_a_info.key);
-    if token_vault_a_info.key != &token_vault_a.0 {
+    if pool_vault_a_info.key != &token_vault_a.0 {
         return Err(ClmmError::InvalidAccount.into());
     }
 
     let token_vault_b = vault_pda(*pool_info.key, *token_mint_b_info.key);
-    if token_vault_b_info.key != &token_vault_b.0 {
+    if pool_vault_b_info.key != &token_vault_b.0 {
         return Err(ClmmError::InvalidAccount.into());
     }
 
@@ -74,7 +74,7 @@ pub fn process_init_pool(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRe
         TokenAccount::LEN,
         token_program_info.key,
         system_program_info,
-        token_vault_a_info,
+        pool_vault_a_info,
         &[
             &VAULT[..],
             pool_info.key.as_ref(),
@@ -85,12 +85,12 @@ pub fn process_init_pool(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRe
     invoke(
         &initialize_account3(
             token_program_info.key,
-            token_vault_a_info.key,
+            pool_vault_a_info.key,
             token_mint_a_info.key,
             pool_info.key,
         )?,
         &[
-            token_vault_a_info.clone(),
+            pool_vault_a_info.clone(),
             token_mint_a_info.clone(),
             token_program_info.clone(),
         ],
@@ -102,7 +102,7 @@ pub fn process_init_pool(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRe
         TokenAccount::LEN,
         token_program_info.key,
         system_program_info,
-        token_vault_b_info,
+        pool_vault_b_info,
         &[
             &VAULT[..],
             pool_info.key.as_ref(),
@@ -113,12 +113,12 @@ pub fn process_init_pool(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRe
     invoke(
         &initialize_account3(
             token_program_info.key,
-            token_vault_b_info.key,
+            pool_vault_b_info.key,
             token_mint_b_info.key,
             pool_info.key,
         )?,
         &[
-            token_vault_b_info.clone(),
+            pool_vault_b_info.clone(),
             token_mint_b_info.clone(),
             token_program_info.clone(),
         ],

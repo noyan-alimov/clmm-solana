@@ -785,6 +785,7 @@ dependencies = [
  "bytemuck",
  "num_enum",
  "solana-program",
+ "spl-token 4.0.2",
  "steel",
  "thiserror 1.0.69",
 ]

@@ -38,7 +38,7 @@ pub struct IncreaseLiquidity {
 pub struct Swap {
     pub input_amount: [u8; 8],
     pub min_output_amount: [u8; 8],
-    pub a_to_b: [u8; 8], // 0 for false, 1 for true
+    pub a_to_b: [u8; 1], // 0 for false, 1 for true
 }
 
 instruction!(ClmmInstruction, InitPool);
