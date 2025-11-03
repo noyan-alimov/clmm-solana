@@ -7224,6 +7224,8 @@ dependencies = [
  "bytemuck",
  "num_enum",
  "solana-program",
+ "spl-associated-token-account",
+ "spl-token 4.0.2",
  "thiserror 1.0.69",
 ]
 

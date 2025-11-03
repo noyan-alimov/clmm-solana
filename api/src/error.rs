@@ -9,6 +9,10 @@ pub enum ClmmError {
     InvalidAccount = 1,
     #[error("Token max amount exceeded")]
     TokenMaxAmountExceeded = 2,
+    #[error("No next initialized tick found")]
+    NoNextInitializedTick = 3,
+    #[error("Insufficient output amount")]
+    InsufficientOutputAmount = 4,
 }
 
 error!(ClmmError);

@@ -42,8 +42,8 @@ impl Pool {
 
 account!(ClmmAccount, Pool);
 
-const LOWEST_TICK_INDEX: i64 = -49999;
-const HIGHEST_TICK_INDEX: i64 = 50000;
+pub const LOWEST_TICK_INDEX: i64 = -49999;
+pub const HIGHEST_TICK_INDEX: i64 = 50000;
 const MAX_TICKS: usize = 100_000;
 
 #[repr(C)]

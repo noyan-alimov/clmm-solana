@@ -1,7 +1,9 @@
 use clmm_api::prelude::*;
 use solana_program::{
     account_info::AccountInfo, entrypoint::ProgramResult, program_error::ProgramError,
+    program_pack::Pack,
 };
+use spl_token::state::Account as TokenAccount;
 use steel::*;
 
 pub fn process_increase_liquidity(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult {
@@ -10,11 +12,17 @@ pub fn process_increase_liquidity(accounts: &[AccountInfo<'_>], data: &[u8]) -> 
     let token_max_a = u64::from_le_bytes(args.token_max_a);
     let token_max_b = u64::from_le_bytes(args.token_max_b);
 
-    let [signer_info, position_info, pool_info, system_program_info] = accounts else {
+    let [signer_info, position_info, pool_info, signer_vault_a_info, signer_vault_b_info, pool_vault_a_info, pool_vault_b_info, token_program_info, system_program_info] =
+        accounts
+    else {
         return Err(ProgramError::NotEnoughAccountKeys);
     };
 
     signer_info.is_signer()?;
+
+    if token_program_info.key != &spl_token::ID {
+        return Err(ClmmError::InvalidAccount.into());
+    }
 
     if system_program_info.key != &system_program::ID {
         return Err(ClmmError::InvalidAccount.into());
@@ -25,8 +33,12 @@ pub fn process_increase_liquidity(accounts: &[AccountInfo<'_>], data: &[u8]) -> 
         return Err(ClmmError::InvalidAccount.into());
     }
 
-    let position = position_info.as_account_mut::<Position>(&clmm_api::ID)?;
-    let pool = pool_info.as_account_mut::<Pool>(&clmm_api::ID)?;
+    let position = position_info
+        .is_writable()?
+        .as_account_mut::<Position>(&clmm_api::ID)?;
+    let pool = pool_info
+        .is_writable()?
+        .as_account_mut::<Pool>(&clmm_api::ID)?;
 
     let lower_sqrt_price = sqrt_price_from_tick_index(position.tick_lower_index)?;
     let upper_sqrt_price = sqrt_price_from_tick_index(position.tick_upper_index)?;
@@ -55,6 +67,54 @@ pub fn process_increase_liquidity(accounts: &[AccountInfo<'_>], data: &[u8]) -> 
     if delta_b > token_max_b {
         return Err(ClmmError::TokenMaxAmountExceeded.into());
     }
+
+    // Validate pool vault a
+    let pool_vault_a = vault_pda(*pool_info.key, pool.token_mint_a);
+    if pool_vault_a_info.key != &pool_vault_a.0 {
+        return Err(ClmmError::InvalidAccount.into());
+    }
+    if pool.token_vault_a != *pool_vault_a_info.key {
+        return Err(ClmmError::InvalidAccount.into());
+    }
+    let pool_vault_a_data = TokenAccount::unpack(&pool_vault_a_info.data.borrow())?;
+    if pool_vault_a_data.owner != *pool_info.key {
+        return Err(ClmmError::InvalidAccount.into());
+    }
+    if pool_vault_a_data.mint != pool.token_mint_a {
+        return Err(ClmmError::InvalidAccount.into());
+    }
+
+    // Validate pool vault b
+    let pool_vault_b = vault_pda(*pool_info.key, pool.token_mint_b);
+    if pool_vault_b_info.key != &pool_vault_b.0 {
+        return Err(ClmmError::InvalidAccount.into());
+    }
+    if pool.token_vault_b != *pool_vault_b_info.key {
+        return Err(ClmmError::InvalidAccount.into());
+    }
+    let pool_vault_b_data = TokenAccount::unpack(&pool_vault_b_info.data.borrow())?;
+    if pool_vault_b_data.owner != *pool_info.key {
+        return Err(ClmmError::InvalidAccount.into());
+    }
+    if pool_vault_b_data.mint != pool.token_mint_b {
+        return Err(ClmmError::InvalidAccount.into());
+    }
+
+    // Send tokens to pool
+    transfer(
+        signer_info,
+        signer_vault_a_info,
+        pool_vault_a_info,
+        token_program_info,
+        delta_a,
+    )?;
+    transfer(
+        signer_info,
+        signer_vault_b_info,
+        pool_vault_b_info,
+        token_program_info,
+        delta_b,
+    )?;
 
     // Update pool
     if pool.tick_current_index < position.tick_upper_index
