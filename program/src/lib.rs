@@ -1,6 +1,12 @@
 mod init_pool;
+mod init_position;
+mod increase_liquidity;
+mod swap;
 
 use init_pool::*;
+use init_position::*;
+use increase_liquidity::*;
+use swap::*;
         
 use clmm_api::prelude::*;
 use steel::*;

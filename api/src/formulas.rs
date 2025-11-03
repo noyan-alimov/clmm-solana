@@ -1,6 +1,6 @@
 use super::error::ClmmError;
 
-const Q64: f64 = 18446744073709551616.0; // 2^64
+pub const Q64: f64 = 18446744073709551616.0; // 2^64
 const TICK_BASE: f64 = 1.0001;
 
 fn q64_to_f64(value: u64) -> f64 {

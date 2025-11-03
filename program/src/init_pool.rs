@@ -36,31 +36,33 @@ pub fn process_init_pool(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRe
     )?;
 
     if token_mint_a_info.owner != token_program_info.key {
-        return Err(ProgramError::InvalidAccountData);
+        return Err(ClmmError::InvalidAccount.into());
     }
-    Mint::unpack(&token_mint_a_info.data.borrow()).map_err(|_| ProgramError::InvalidAccountData)?;
+    Mint::unpack(&token_mint_a_info.data.borrow())
+        .map_err(|_| ProgramError::from(ClmmError::InvalidAccount))?;
 
     if token_mint_b_info.owner != token_program_info.key {
-        return Err(ProgramError::InvalidAccountData);
+        return Err(ClmmError::InvalidAccount.into());
     }
-    Mint::unpack(&token_mint_b_info.data.borrow()).map_err(|_| ProgramError::InvalidAccountData)?;
+    Mint::unpack(&token_mint_b_info.data.borrow())
+        .map_err(|_| ProgramError::from(ClmmError::InvalidAccount))?;
 
     let token_vault_a = vault_pda(*pool_info.key, *token_mint_a_info.key);
     if token_vault_a_info.key != &token_vault_a.0 {
-        return Err(ProgramError::InvalidAccountData);
+        return Err(ClmmError::InvalidAccount.into());
     }
 
     let token_vault_b = vault_pda(*pool_info.key, *token_mint_b_info.key);
     if token_vault_b_info.key != &token_vault_b.0 {
-        return Err(ProgramError::InvalidAccountData);
+        return Err(ClmmError::InvalidAccount.into());
     }
 
     if token_program_info.key != &spl_token::ID {
-        return Err(ProgramError::IncorrectProgramId);
+        return Err(ClmmError::InvalidAccount.into());
     }
 
     if system_program_info.key != &system_program::ID {
-        return Err(ProgramError::IncorrectProgramId);
+        return Err(ClmmError::InvalidAccount.into());
     }
 
     // Initialize vaults
