@@ -45,13 +45,12 @@ pub fn process_swap(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult 
     };
     let mut protocol_fee_sum = 0;
 
-    'outer: while amount_remaining != 0 {
+    while amount_remaining != 0 {
         let (next_init_tick_index, next_init_tick) =
             get_next_initialized_tick(&pool, curr_tick_index, a_to_b)?;
         let next_init_tick_price = sqrt_price_from_tick_index(next_init_tick_index)?;
 
         loop {
-            let amount_before = amount_remaining;
             let compute_swap_result = compute_swap(
                 amount_remaining,
                 pool.fee_rate,
@@ -61,14 +60,23 @@ pub fn process_swap(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult 
                 next_init_tick_price,
                 a_to_b,
             )?;
-            amount_remaining -= compute_swap_result.amount_in;
-            amount_remaining -= compute_swap_result.fee_amount;
-            amount_remaining -= compute_swap_result.protocol_fee_amount;
-
-            // Safety check: if amount_remaining didn't decrease, break both loops to prevent infinite loop
-            if amount_remaining == amount_before {
-                break 'outer;
+            
+            // Total amount consumed = amount_in + fee_amount + protocol_fee_amount
+            // This should equal amount_fixed_delta, but we use the sum to avoid rounding errors
+            let total_amount_consumed = compute_swap_result.amount_in
+                .saturating_add(compute_swap_result.fee_amount)
+                .saturating_add(compute_swap_result.protocol_fee_amount);
+            
+            // Safety check: ensure we don't consume more than available
+            let amount_to_consume = total_amount_consumed.min(amount_remaining);
+            
+            // Safety check: ensure we make progress
+            // If amount_to_consume is 0, it means we can't make progress, so break
+            if amount_to_consume == 0 {
+                break;
             }
+            
+            amount_remaining -= amount_to_consume;
             amount_calculated += compute_swap_result.amount_out;
             protocol_fee_sum += compute_swap_result.protocol_fee_amount;
 
@@ -255,12 +263,29 @@ fn compute_swap(
     price_target: u64,
     a_to_b: bool,
 ) -> Result<ComputeSwapResult, ClmmError> {
+    // Early return if no amount remaining
+    if amount_remaining == 0 {
+        return Err(ClmmError::SwapAmountTooSmall.into());
+    }
+
+    // Calculate total fee rate
+    let fee_total_rate = fee_rate.saturating_add(protocol_fee_rate);
+    if fee_total_rate >= 10000 {
+        return Err(ClmmError::SwapAmountTooSmall.into());
+    }
+
+    // amount_remaining represents the total amount available BEFORE fees
+    // (user sends input_amount, fees are deducted from the swapped amount)
+    // So we use amount_remaining directly - no scaling needed
+    let raw_amount_available = amount_remaining;
+
     let initial_amount_fixed_delta =
         get_amount_fixed_delta(price_current, price_target, liquidity, a_to_b)?;
-    let next_price = if initial_amount_fixed_delta <= amount_remaining {
+    
+    let next_price = if initial_amount_fixed_delta <= raw_amount_available {
         price_target
     } else {
-        get_next_price(liquidity, price_current, amount_remaining, a_to_b)?
+        get_next_price(liquidity, price_current, raw_amount_available, a_to_b)?
     };
     let is_max_swap = next_price == price_target;
 
@@ -269,12 +294,27 @@ fn compute_swap(
     } else {
         get_amount_fixed_delta(price_current, next_price, liquidity, a_to_b)?
     };
+    
+    // Ensure we don't exceed raw_amount_available
+    let amount_fixed_delta = amount_fixed_delta.min(raw_amount_available);
+    
     let amount_unfixed_delta =
         get_amount_unfixed_delta(price_current, next_price, liquidity, a_to_b)?;
 
-    let fee_amount = amount_fixed_delta * fee_rate / 10000;
-    let protocol_fee_amount = amount_fixed_delta * protocol_fee_rate / 10000;
-    let amount_in = amount_fixed_delta - fee_amount - protocol_fee_amount;
+    // Calculate fees using the amount_fixed_delta
+    let fee_amount = amount_fixed_delta
+        .checked_mul(fee_rate)
+        .and_then(|v| v.checked_div(10000))
+        .unwrap_or(0);
+    let protocol_fee_amount = amount_fixed_delta
+        .checked_mul(protocol_fee_rate)
+        .and_then(|v| v.checked_div(10000))
+        .unwrap_or(0);
+    
+    // amount_in is what actually goes into the pool (after fees)
+    let amount_in = amount_fixed_delta
+        .saturating_sub(fee_amount)
+        .saturating_sub(protocol_fee_amount);
 
     Ok(ComputeSwapResult {
         amount_in,

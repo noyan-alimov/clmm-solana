@@ -13,6 +13,8 @@ pub enum ClmmError {
     NoNextInitializedTick = 3,
     #[error("Insufficient output amount")]
     InsufficientOutputAmount = 4,
+    #[error("Swap amount too small to proceed")]
+    SwapAmountTooSmall = 5,
 }
 
 error!(ClmmError);

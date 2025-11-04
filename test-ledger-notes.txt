@@ -1,7 +1,7 @@
 mint_a = So11111111111111111111111111111111111111112
 signer_vault_a = AJh9cTjYxo8GLezd1BrjtbGR2npLApjkeVK7PbcoSYmM
-mint_b = 9tpvbzGs8UWMVyq2pJ4YW93sVEKrHK3NcJpgBMAPjSQ
-signer_vault_b = 3VoDAdgnxiBdkcxkpHCm5jVhQagoVMwiFBeE1sUtJkVJ
+mint_b = 84ETWgWPQanEKxn7NhzKG9G4aaiwWU4k1Sk5UZYA5gfZ
+signer_vault_b = CQyxyBvihvxGMuYPExzw4RtkbVGbX8Y9aNGNVg1FD79J
 
 sqrt-price = 7723992619534010368
 current-index = -17412
