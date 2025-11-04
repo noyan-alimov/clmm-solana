@@ -184,16 +184,16 @@ pub fn process_increase_liquidity(accounts: &[AccountInfo<'_>], data: &[u8]) -> 
     let fee_growth_inside_a = pool.fee_growth_global_a - fee_growth_below_a - fee_growth_above_a;
     let fee_growth_inside_b = pool.fee_growth_global_b - fee_growth_below_b - fee_growth_above_b;
 
-    let prev_fee_growth_checkpoint_a = position.fee_growth_checkpoint_a;
-    let prev_fee_growth_checkpoint_b = position.fee_growth_checkpoint_b;
+    let prev_fee_growth_checkpoint_a = position.fee_growth_checkpoint_a.clone();
+    let prev_fee_growth_checkpoint_b = position.fee_growth_checkpoint_b.clone();
     position.fee_growth_checkpoint_a = fee_growth_inside_a;
     position.fee_growth_checkpoint_b = fee_growth_inside_b;
 
     let growth_delta_a = fee_growth_inside_a - prev_fee_growth_checkpoint_a;
     let growth_delta_b = fee_growth_inside_b - prev_fee_growth_checkpoint_b;
 
-    let fee_delta_a = ((growth_delta_a * prev_liquidity) as f64) / Q64;
-    let fee_delta_b = ((growth_delta_b * prev_liquidity) as f64) / Q64;
+    let fee_delta_a = (growth_delta_a as f64 * prev_liquidity as f64) / Q64;
+    let fee_delta_b = (growth_delta_b as f64 * prev_liquidity as f64) / Q64;
 
     position.fee_owed_a += fee_delta_a as u64;
     position.fee_owed_b += fee_delta_b as u64;
@@ -217,7 +217,7 @@ fn get_next_tick_after_modifying_liquidity(
     let liquidity_gross = tick.liquidity_gross + liquidity_delta as u64;
     if liquidity_gross == 0 {
         return Tick {
-            initialized: 0,
+            initialized: 0, // false
             liquidity_net: 0,
             liquidity_gross: 0,
             fee_growth_outside_a: 0,
