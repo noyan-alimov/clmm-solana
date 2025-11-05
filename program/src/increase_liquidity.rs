@@ -184,8 +184,8 @@ pub fn process_increase_liquidity(accounts: &[AccountInfo<'_>], data: &[u8]) -> 
     let fee_growth_inside_a = pool.fee_growth_global_a - fee_growth_below_a - fee_growth_above_a;
     let fee_growth_inside_b = pool.fee_growth_global_b - fee_growth_below_b - fee_growth_above_b;
 
-    let prev_fee_growth_checkpoint_a = position.fee_growth_checkpoint_a.clone();
-    let prev_fee_growth_checkpoint_b = position.fee_growth_checkpoint_b.clone();
+    let prev_fee_growth_checkpoint_a = position.fee_growth_checkpoint_a;
+    let prev_fee_growth_checkpoint_b = position.fee_growth_checkpoint_b;
     position.fee_growth_checkpoint_a = fee_growth_inside_a;
     position.fee_growth_checkpoint_b = fee_growth_inside_b;
 
